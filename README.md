@@ -2,6 +2,8 @@
 
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
+https://github.com/bradtraversy/macrozone/blob/master/STEPS.md
+
 ## Get started
 
 1. Install dependencies
