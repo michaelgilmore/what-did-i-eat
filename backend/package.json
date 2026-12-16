@@ -1,0 +1,33 @@
+{
+  "name": "whatdidieat-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AWS backend and MCP server for What Did I Eat",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "tsx --test test/mcp.test.ts test/auth.test.ts",
+    "typecheck": "tsc --noEmit",
+    "synth": "cdk synth --quiet",
+    "deploy": "cdk deploy"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.900.0",
+    "@aws-sdk/lib-dynamodb": "^3.900.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "aws-cdk": "^2.1030.0",
+    "aws-cdk-lib": "^2.230.0",
+    "constructs": "^10.4.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true
+  }
+}
