@@ -101,7 +101,6 @@ export class WhatDidIEatStack extends cdk.Stack {
           claudeClient.userPoolClientId,
           appClient.userPoolClientId,
         ]),
-        LOGIN_URL: domain.baseUrl(),
       },
       logGroup: new logs.LogGroup(this, 'McpLogs', {
         retention: logs.RetentionDays.ONE_MONTH,
@@ -122,7 +121,17 @@ export class WhatDidIEatStack extends cdk.Stack {
       throttle: { rateLimit: 20, burstLimit: 40 },
     });
 
-    new cdk.CfnOutput(this, 'McpUrl', { value: `${api.apiEndpoint}/mcp` });
+    // Claude asks for a token for this exact URL. Cognito shows the sign-in page
+    // either way, but refuses to issue the token (invalid_grant) unless the URL
+    // is registered here. No client has to request the scope.
+    const mcpUrl = `${api.apiEndpoint}/mcp`;
+    userPool.addResourceServer('McpResource', {
+      identifier: mcpUrl,
+      userPoolResourceServerName: 'What Did I Eat MCP server',
+      scopes: [{ scopeName: 'use', scopeDescription: 'Use the food log' }],
+    });
+
+    new cdk.CfnOutput(this, 'McpUrl', { value: mcpUrl });
     new cdk.CfnOutput(this, 'ApiUrl', { value: api.apiEndpoint });
     new cdk.CfnOutput(this, 'LoginUrl', { value: domain.baseUrl() });
     new cdk.CfnOutput(this, 'AppClientId', { value: appClient.userPoolClientId });

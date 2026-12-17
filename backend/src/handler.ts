@@ -20,7 +20,6 @@ export interface Config extends AuthConfig {
   db: Pick<DynamoDBDocumentClient, 'send'>;
   table: string;
   timeZone: string;
-  loginUrl: string;
 }
 
 const json = (statusCode: number, body: unknown, headers: Record<string, string> = {}) => ({
@@ -34,31 +33,14 @@ export const createHandler = (config: Config) => async (event: HttpEvent) => {
   const origin = `https://${event.requestContext.domainName}`;
   const resource = `${origin}/mcp`;
 
-  if (method === 'GET') {
-    switch (event.rawPath) {
-      case '/.well-known/oauth-protected-resource':
-      case '/.well-known/oauth-protected-resource/mcp':
-        return json(200, {
-          resource,
-          authorization_servers: [origin],
-          scopes_supported: ['openid'],
-          bearer_methods_supported: ['header'],
-        });
-      // Sign-in and tokens are Cognito's. Its own metadata doesn't say that it
-      // supports PKCE, which MCP clients check, so this server describes it.
-      case '/.well-known/oauth-authorization-server':
-        return json(200, {
-          issuer: origin,
-          authorization_endpoint: `${config.loginUrl}/oauth2/authorize`,
-          token_endpoint: `${config.loginUrl}/oauth2/token`,
-          revocation_endpoint: `${config.loginUrl}/oauth2/revoke`,
-          response_types_supported: ['code'],
-          grant_types_supported: ['authorization_code', 'refresh_token'],
-          code_challenge_methods_supported: ['S256'],
-          token_endpoint_auth_methods_supported: ['client_secret_post', 'client_secret_basic'],
-          scopes_supported: ['openid'],
-        });
-    }
+  if (method === 'GET' && event.rawPath.startsWith('/.well-known/oauth-protected-resource')) {
+    return json(200, {
+      resource,
+      // Must be the issuer that signs the tokens, or clients refuse the sign-in.
+      authorization_servers: [config.issuer],
+      scopes_supported: ['openid'],
+      bearer_methods_supported: ['header'],
+    });
   }
 
   const isApi = event.rawPath === '/entries' || event.rawPath.startsWith('/entries/');
@@ -113,7 +95,7 @@ function env(name: string): string {
 let deployed: ReturnType<typeof createHandler> | undefined;
 
 /** Lambda entry point. */
-export const handler = (event: HttpEvent) => {
+export const handler = async (event: HttpEvent) => {
   deployed ??= createHandler({
     db: DynamoDBDocumentClient.from(new DynamoDBClient({}), {
       marshallOptions: { removeUndefinedValues: true },
@@ -122,7 +104,12 @@ export const handler = (event: HttpEvent) => {
     timeZone: env('TIME_ZONE'),
     issuer: env('USER_POOL_ISSUER'),
     allowedClientIds: env('ALLOWED_CLIENT_IDS').split(','),
-    loginUrl: env('LOGIN_URL'),
   });
-  return deployed(event);
+  const response = await deployed(event);
+  // Shows how far a failing sign-in gets. Never log tokens or food.
+  console.info(
+    `${event.requestContext.http.method} ${event.rawPath} -> ${response.statusCode}`,
+    event.headers.authorization ? '(with token)' : '(no token)',
+  );
+  return response;
 };

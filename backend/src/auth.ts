@@ -64,7 +64,7 @@ export async function verifyAccessToken(
     claims.exp > Date.now() / 1000 &&
     config.allowedClientIds.includes(claims.client_id) &&
     // Cognito adds aud only when the client asked for a token for one resource.
-    (claims.aud === undefined || claims.aud === resource) &&
+    (claims.aud === undefined || [claims.aud].flat().includes(resource)) &&
     typeof claims.sub === 'string' &&
     claims.sub !== '';
   return valid ? claims.sub : undefined;

@@ -7,7 +7,6 @@ import { FakeDb } from './fake-db';
 
 const ISSUER = 'https://cognito-idp.us-east-1.amazonaws.com/us-east-1_test';
 const HOST = 'abc.execute-api.us-east-1.amazonaws.com';
-const LOGIN = 'https://whatdidieat-test.auth.us-east-1.amazoncognito.com';
 
 const good = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const bad = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -17,7 +16,6 @@ const handle = createHandler({
   timeZone: 'America/New_York',
   issuer: ISSUER,
   allowedClientIds: ['claude'],
-  loginUrl: LOGIN,
 });
 
 before(() => {
@@ -60,6 +58,7 @@ const post = (jwt?: string) =>
 test('accepts a valid access token, with or without a matching audience', async () => {
   assert.equal((await post(token())).statusCode, 200);
   assert.equal((await post(token({ aud: `https://${HOST}/mcp` }))).statusCode, 200);
+  assert.equal((await post(token({ aud: [`https://${HOST}/mcp`] }))).statusCode, 200);
 });
 
 test('rejects every other token', async () => {
@@ -97,12 +96,7 @@ test('rejects every other token', async () => {
 test('sign-in discovery leads from the MCP server to Cognito', async () => {
   const resource = (await request('GET', '/.well-known/oauth-protected-resource/mcp')).json;
   assert.equal(resource.resource, `https://${HOST}/mcp`);
-  assert.deepEqual(resource.authorization_servers, [`https://${HOST}`]);
-
-  const server = (await request('GET', '/.well-known/oauth-authorization-server')).json;
-  assert.equal(server.issuer, resource.authorization_servers[0]);
-  assert.equal(server.authorization_endpoint, `${LOGIN}/oauth2/authorize`);
-  assert.deepEqual(server.code_challenge_methods_supported, ['S256']);
+  assert.deepEqual(resource.authorization_servers, [ISSUER]);
 });
 
 test('other requests', async () => {

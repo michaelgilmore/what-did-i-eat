@@ -26,6 +26,7 @@ One CDK stack, `WhatDidIEat`, creates everything.
 | --- | --- |
 | DynamoDB table | On-demand billing, point-in-time recovery, deletion protection. Kept if the stack is deleted |
 | Cognito user pool | Sign in with email, no public sign-up, 12-character minimum password. Kept if the stack is deleted |
+| Cognito resource server | Registers the `/mcp` address, so that Cognito issues the tokens Claude asks for |
 | Cognito app client for Claude | Authorization code flow with a client secret. Access tokens last 1 hour, refresh tokens 365 days |
 | Cognito app client for the mobile app | Authorization code flow with PKCE and no secret, because an installed app can't keep one. Same token lifetimes |
 | Lambda | Node.js 24, ARM, 512 MB, 15-second timeout |
@@ -55,7 +56,6 @@ One CDK stack, `WhatDidIEat`, creates everything.
 | `POST /entries` | Access token | Creates one entry with an ID chosen by the app. Does nothing if that ID exists |
 | `DELETE /entries/{entryId}` | Access token | Deletes one entry. Succeeds if it is already gone |
 | `GET /.well-known/oauth-protected-resource/mcp` | Public | Tells a client where to sign in |
-| `GET /.well-known/oauth-authorization-server` | Public | Describes the Cognito sign-in endpoints |
 
 Both REST writes are safe to repeat, so the app can retry when it doesn't know whether a request got through.
 
@@ -103,7 +103,8 @@ sequenceDiagram
   participant A as Cognito
   C->>M: POST /mcp without a token
   M-->>C: 401 with the discovery address
-  C->>M: Read the two discovery documents
+  C->>M: Read where to sign in
+  C->>A: Read Cognito's sign-in settings
   C->>A: Open the sign-in page
   A-->>C: Authorization code
   C->>A: Exchange code and client secret for tokens
@@ -127,7 +128,6 @@ The user ID always comes from the token, never from tool input. Internal errors 
 | Decision | Reason |
 | --- | --- |
 | OAuth through Cognito, not an API key | Claude's documentation describes fixed keys as a limited beta. It also leaves room for the mobile app to sign in |
-| The server publishes its own sign-in metadata | Cognito's metadata doesn't say that it supports PKCE, which MCP clients check |
 | A local index, not a global one | Supports consistent reads, so a new entry shows up right away. It can only be created with the table |
 | MCP messages handled in this code, not by the MCP SDK | The server needs few message types, and the SDK couldn't be installed where this was written. Moving to the SDK is the simplest way to add MCP 2026-07-28 |
 | Missing nutrition stays missing | Zero would make daily totals look complete when they aren't |
