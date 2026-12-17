@@ -1,10 +1,11 @@
 # What Did I Eat: backend and MCP server
 
-Stores the food log in AWS and lets Claude read and write it.
+Stores the food log in AWS. Claude reads and writes it through MCP, and the mobile app syncs with it.
 
 ```
 Claude ── sign-in ──> Cognito
    └──── /mcp ─────> API Gateway ──> Lambda ──> DynamoDB
+Mobile app ── /entries ──> (same)
 ```
 
 | Tool | What it does |
@@ -36,7 +37,7 @@ You need Node 22 or later, the AWS CLI, and AWS credentials. Run everything in t
    npm run deploy
    ```
 
-   Keep the four outputs: `McpUrl`, `ClaudeClientId`, `UserPoolId`, `TableName`.
+   This prints the outputs used below and writes them to `src/config/aws-outputs.json` for the app. Commit that file and rebuild the app when it changes. Nothing in it is secret.
 
 3. Create your sign-in. Cognito emails you a temporary password.
 
@@ -63,4 +64,4 @@ You need Node 22 or later, the AWS CLI, and AWS credentials. Run everything in t
 - **Time zone:** "today" uses `timeZone` in `cdk.json`. Change it there and deploy again.
 - **Deleting the stack keeps your data.** The table and the user pool stay in your account, and the table is also protected against deletion. Remove them by hand if you really want them gone.
 - **If Claude can't connect:** look at the function's log group in CloudWatch. `curl -i <McpUrl>` should return a 401 with a `www-authenticate` header.
-- **The mobile app** can use the same server. Give it its own Cognito client (public, with PKCE) and add that client's ID to `ALLOWED_CLIENT_IDS` in `lib/stack.ts`.
+- **The mobile app** signs in with the same email and password as Claude. Its login is the `AppClient` in `lib/stack.ts`.

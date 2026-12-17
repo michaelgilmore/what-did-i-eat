@@ -1,26 +1,27 @@
-import { deleteMeal } from '@/storage/meals';
+import { sync } from '@/cloud/sync';
+import { deleteMeal, type Meal } from '@/storage/meals';
 import { colors } from '@/styles/global';
 import { Alert, StyleSheet, Text, TouchableOpacity } from 'react-native';
 
 type MealItemProps = {
-  id: string;
-  name: string;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  onDelete: () => void;
+  meal: Meal;
 };
 
-export default function MealItem({
-  id,
-  name,
-  calories,
-  protein,
-  carbs,
-  fat,
-  onDelete,
-}: MealItemProps) {
+/** For example "~140 cal • 12g P". Leaves out numbers that aren't known. */
+function describeNutrition({ calories, protein, carbs, fat, estimated }: Meal) {
+  const parts = [
+    calories !== undefined && `${calories} cal`,
+    protein !== undefined && `${protein}g P`,
+    carbs !== undefined && `${carbs}g C`,
+    fat !== undefined && `${fat}g F`,
+  ].filter(Boolean);
+  if (parts.length === 0) return 'No nutrition numbers';
+  return (estimated ? '~' : '') + parts.join(' • ');
+}
+
+export default function MealItem({ meal }: MealItemProps) {
+  const name = [meal.quantity, meal.unit, meal.name].filter(Boolean).join(' ');
+
   const handleLongPress = () => {
     Alert.alert('Delete Meal', `Are you sure you want to delete "${name}"?`, [
       { text: 'Cancel', style: 'cancel' },
@@ -28,8 +29,8 @@ export default function MealItem({
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
-          await deleteMeal(id);
-          onDelete();
+          await deleteMeal(meal.id);
+          void sync();
         },
       },
     ]);
@@ -39,8 +40,9 @@ export default function MealItem({
     <TouchableOpacity style={styles.container} onLongPress={handleLongPress}>
       <Text style={styles.name}>{name}</Text>
       <Text style={styles.macros}>
-        {calories} cal • {protein}g P • {carbs}g C • {fat}g F
+        {meal.date} • {meal.type}
       </Text>
+      <Text style={styles.macros}>{describeNutrition(meal)}</Text>
     </TouchableOpacity>
   );
 }

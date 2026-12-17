@@ -41,6 +41,12 @@ function fromItem(item: Record<string, unknown>): FoodEntry {
   return entry as unknown as FoodEntry;
 }
 
+/** Where a page of the log ended. */
+export interface Position {
+  entryId: string;
+  eatenAt: string;
+}
+
 /** Food log of one user. Every call is limited to that user's partition. */
 export class FoodStore {
   constructor(
@@ -60,6 +66,23 @@ export class FoodStore {
     );
   }
 
+  /** Saves an entry unless its id is taken. Returns whether it was saved. */
+  async create(entry: FoodEntry): Promise<boolean> {
+    try {
+      await this.db.send(
+        new PutCommand({
+          TableName: this.table,
+          Item: toItem(this.userId, entry),
+          ConditionExpression: 'attribute_not_exists(entryId)',
+        }),
+      );
+      return true;
+    } catch (error) {
+      if ((error as Error).name === 'ConditionalCheckFailedException') return false;
+      throw error;
+    }
+  }
+
   async get(entryId: string): Promise<FoodEntry | undefined> {
     const out = await this.db.send(
       new GetCommand({
@@ -69,6 +92,31 @@ export class FoodStore {
       }),
     );
     return out.Item && fromItem(out.Item);
+  }
+
+  /** One page of the whole log, newest day first. */
+  async page(
+    limit: number,
+    after?: Position,
+  ): Promise<{ entries: FoodEntry[]; next?: Position }> {
+    const out = await this.db.send(
+      new QueryCommand({
+        TableName: this.table,
+        IndexName: 'byEatenAt',
+        KeyConditionExpression: 'userId = :user',
+        ExpressionAttributeValues: { ':user': this.userId },
+        ScanIndexForward: false,
+        Limit: limit,
+        ConsistentRead: true,
+        // The user always comes from the sign-in, never from the position.
+        ExclusiveStartKey: after && { ...after, userId: this.userId },
+      }),
+    );
+    const last = out.LastEvaluatedKey;
+    return {
+      entries: (out.Items ?? []).map(fromItem),
+      next: last && { entryId: last.entryId, eatenAt: last.eatenAt },
+    };
   }
 
   async list(startDate: string, endDate: string): Promise<FoodEntry[]> {

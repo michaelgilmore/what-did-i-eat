@@ -1,6 +1,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 
+import { handleApi } from './api';
 import { type AuthConfig, verifyAccessToken } from './auth';
 import { handleMcp } from './mcp';
 import { FoodStore } from './store';
@@ -8,6 +9,7 @@ import { FoodStore } from './store';
 /** The parts of an API Gateway HTTP API (payload 2.0) event that are used here. */
 export interface HttpEvent {
   rawPath: string;
+  queryStringParameters?: Record<string, string | undefined>;
   headers: Record<string, string | undefined>;
   requestContext: { domainName: string; http: { method: string } };
   body?: string;
@@ -59,7 +61,8 @@ export const createHandler = (config: Config) => async (event: HttpEvent) => {
     }
   }
 
-  if (event.rawPath !== '/mcp') return json(404, { error: 'not_found' });
+  const isApi = event.rawPath === '/entries' || event.rawPath.startsWith('/entries/');
+  if (event.rawPath !== '/mcp' && !isApi) return json(404, { error: 'not_found' });
 
   const userId = await verifyAccessToken(event.headers.authorization, resource, config);
   if (!userId) {
@@ -70,14 +73,29 @@ export const createHandler = (config: Config) => async (event: HttpEvent) => {
       { 'www-authenticate': `Bearer resource_metadata="${metadata}", scope="openid"` },
     );
   }
-  // No server-to-client stream and no sessions, so GET and DELETE don't apply.
-  if (method !== 'POST') return json(405, { error: 'method_not_allowed' }, { allow: 'POST' });
 
   const body = event.isBase64Encoded
     ? Buffer.from(event.body ?? '', 'base64').toString('utf8')
     : (event.body ?? '');
+  const store = new FoodStore(config.db, config.table, userId);
+
+  if (isApi) {
+    try {
+      const query = event.queryStringParameters ?? {};
+      const result = await handleApi({ method, path: event.rawPath, query, body }, store);
+      return result.body === undefined
+        ? { statusCode: result.status }
+        : json(result.status, result.body);
+    } catch (error) {
+      console.error(`${method} /entries failed`, error);
+      return json(500, { error: 'Internal error' });
+    }
+  }
+
+  // No server-to-client stream and no sessions, so GET and DELETE don't apply.
+  if (method !== 'POST') return json(405, { error: 'method_not_allowed' }, { allow: 'POST' });
   const response = await handleMcp(body, event.headers['mcp-protocol-version'], {
-    store: new FoodStore(config.db, config.table, userId),
+    store,
     timeZone: config.timeZone,
     now: () => new Date(),
   });

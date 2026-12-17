@@ -113,3 +113,12 @@ test('other requests', async () => {
   const encoded = await request('POST', '/mcp', { headers, body, isBase64Encoded: true });
   assert.deepEqual(encoded.json.result, {});
 });
+
+test("the app's API needs the same sign-in", async () => {
+  assert.equal((await request('GET', '/entries')).statusCode, 401);
+  const headers = { authorization: `Bearer ${token()}` };
+  const entries = await request('GET', '/entries', { headers });
+  assert.equal(entries.statusCode, 200);
+  assert.deepEqual(entries.json, { entries: [] });
+  assert.equal((await request('DELETE', '/entries/x', { headers })).statusCode, 204);
+});

@@ -10,6 +10,12 @@ Notifications.setNotificationHandler({
   }),
 });
 
+const REMINDERS = [
+  { hour: 8, body: 'Good morning! Remember to log your breakfast.' },
+  { hour: 12, body: "Don't forget to log your lunch!" },
+  { hour: 18, body: 'Time to log your dinner!' },
+];
+
 export const requestPermissions = async (): Promise<boolean> => {
   const { status } = await Notifications.requestPermissionsAsync();
   return status === 'granted';
@@ -18,29 +24,16 @@ export const requestPermissions = async (): Promise<boolean> => {
 export const scheduleMealReminders = async () => {
   await Notifications.cancelAllScheduledNotificationsAsync();
 
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: 'MacroZone',
-      body: "Don't forget to log your lunch!",
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour: 12,
-      minute: 0,
-    },
-  });
-
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: 'MacroZone',
-      body: 'Time to log your dinner!',
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour: 18,
-      minute: 0,
-    },
-  });
+  for (const { hour, body } of REMINDERS) {
+    await Notifications.scheduleNotificationAsync({
+      content: { title: 'What Did I Eat', body },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DAILY,
+        hour,
+        minute: 0,
+      },
+    });
+  }
 };
 
 export const cancelMealReminders = async () => {

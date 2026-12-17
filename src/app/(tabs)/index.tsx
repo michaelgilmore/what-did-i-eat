@@ -2,33 +2,23 @@ import HomeHeader from '@/components/HomeHeader';
 import MacroGrid from '@/components/MacroGrid';
 import RecentMeals from '@/components/RecentMeals';
 import ReminderToggle from '@/components/ReminderToggle';
-import { getMeals, Meal } from '@/storage/meals';
+import { useMeals } from '@/storage/meals';
 import { globalStyles } from '@/styles/global';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { localDate } from '@/utils/dates';
+import { useNow } from '@/utils/useNow';
 import { ScrollView, Text } from 'react-native';
 
 export default function HomeScreen() {
-  const [meals, setMeals] = useState<Meal[]>([]);
-
-  const loadMeals = async () => {
-    const data = await getMeals();
-    setMeals(data);
-    console.log('Loaded meals:', data);
-  };
-
-  useFocusEffect(
-    useCallback(() => {
-      loadMeals();
-    }, []),
-  );
+  const meals = useMeals();
+  const now = useNow();
+  const today = localDate(now);
 
   return (
     <ScrollView style={globalStyles.container}>
       <Text style={globalStyles.title}>What Did I Eat?</Text>
-      <HomeHeader />
-      <MacroGrid meals={meals} />
-      <RecentMeals meals={meals} onDelete={loadMeals} />
+      <HomeHeader date={now} />
+      <MacroGrid meals={meals.filter((meal) => meal.date === today)} />
+      <RecentMeals meals={meals} />
       <ReminderToggle />
     </ScrollView>
   );

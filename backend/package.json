@@ -7,10 +7,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "tsx --test test/mcp.test.ts test/auth.test.ts",
+    "test": "tsx --test test/mcp.test.ts test/auth.test.ts test/api.test.ts",
     "typecheck": "tsc --noEmit",
     "synth": "cdk synth --quiet",
-    "deploy": "cdk deploy"
+    "deploy": "cdk deploy --outputs-file ../src/config/aws-outputs.json"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.900.0",

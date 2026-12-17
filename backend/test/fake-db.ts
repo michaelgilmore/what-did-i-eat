@@ -27,7 +27,10 @@ export class FakeDb {
     }
     if (command instanceof GetCommand) return { Item: this.items.get(this.key(input.Key)) };
     if (command instanceof PutCommand) {
-      if (!this.items.has(this.key(input.Item))) throw new Error('ConditionalCheckFailed');
+      const exists = this.items.has(this.key(input.Item));
+      if (exists !== (input.ConditionExpression === 'attribute_exists(entryId)')) {
+        throw Object.assign(new Error(), { name: 'ConditionalCheckFailedException' });
+      }
       this.put(input.Item);
       return {};
     }
@@ -40,13 +43,15 @@ export class FakeDb {
       const v = input.ExpressionAttributeValues;
       const all = [...this.items.values()]
         .filter((i) => i.userId === v[':user'])
-        .filter((i) => i.eatenAt >= v[':start'] && i.eatenAt <= v[':end'])
+        .filter((i) => !v[':start'] || (i.eatenAt >= v[':start'] && i.eatenAt <= v[':end']))
         .sort((a, b) => (a.eatenAt < b.eatenAt ? -1 : 1));
-      const from = input.ExclusiveStartKey?.offset ?? 0;
+      if (input.ScanIndexForward === false) all.reverse();
+      const start = input.ExclusiveStartKey;
+      const from = start ? all.findIndex((i) => this.key(i) === this.key(start)) + 1 : 0;
       const to = from + this.pageSize;
       return {
         Items: all.slice(from, to),
-        LastEvaluatedKey: to < all.length ? { offset: to } : undefined,
+        LastEvaluatedKey: to < all.length ? all[to - 1] : undefined,
       };
     }
     throw new Error(`Unexpected command ${command.constructor.name}`);

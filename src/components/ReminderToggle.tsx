@@ -17,6 +17,8 @@ export default function ReminderToggle() {
     const load = async () => {
       const val = await AsyncStorage.getItem(REMINDERS_KEY);
       setEnabled(val === 'true');
+      // Picks up reminders that changed in an app update.
+      if (val === 'true') await scheduleMealReminders();
     };
     load();
   }, []);

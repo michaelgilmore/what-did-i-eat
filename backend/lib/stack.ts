@@ -11,6 +11,8 @@ import * as logs from 'aws-cdk-lib/aws-logs';
 import type { Construct } from 'constructs';
 
 const CLAUDE_CALLBACK_URL = 'https://claude.ai/api/mcp/auth_callback';
+/** Must match REDIRECT_URL in the app's src/cloud/auth.ts. */
+const APP_CALLBACK_URL = 'whatdidieat://account';
 
 export interface WhatDidIEatStackProps extends cdk.StackProps {
   /** IANA time zone that decides what "today" means. */
@@ -57,28 +59,33 @@ export class WhatDidIEatStack extends cdk.Stack {
       managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN,
     });
 
-    const claudeClient = userPool.addClient('ClaudeClient', {
-      generateSecret: true,
-      supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.COGNITO],
-      oAuth: {
-        flows: { authorizationCodeGrant: true },
-        scopes: [cognito.OAuthScope.OPENID],
-        callbackUrls: [CLAUDE_CALLBACK_URL],
-      },
-      accessTokenValidity: cdk.Duration.hours(1),
-      idTokenValidity: cdk.Duration.hours(1),
-      refreshTokenValidity: cdk.Duration.days(365),
-      preventUserExistenceErrors: true,
-    });
+    const addClient = (name: string, callbackUrl: string, generateSecret: boolean) => {
+      const client = userPool.addClient(`${name}Client`, {
+        generateSecret,
+        supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.COGNITO],
+        oAuth: {
+          flows: { authorizationCodeGrant: true },
+          scopes: [cognito.OAuthScope.OPENID],
+          callbackUrls: [callbackUrl],
+        },
+        accessTokenValidity: cdk.Duration.hours(1),
+        idTokenValidity: cdk.Duration.hours(1),
+        refreshTokenValidity: cdk.Duration.days(365),
+        preventUserExistenceErrors: true,
+      });
+      // Managed login shows an error page for a client that has no style.
+      new cognito.CfnManagedLoginBranding(this, `${name}LoginStyle`, {
+        userPoolId: userPool.userPoolId,
+        clientId: client.userPoolClientId,
+        useCognitoProvidedValues: true,
+      });
+      return client;
+    };
+    const claudeClient = addClient('Claude', CLAUDE_CALLBACK_URL, true);
+    // An installed app can't keep a secret, so it relies on PKCE instead.
+    const appClient = addClient('App', APP_CALLBACK_URL, false);
 
-    // Managed login shows an error page for a client that has no style.
-    new cognito.CfnManagedLoginBranding(this, 'ClaudeLoginStyle', {
-      userPoolId: userPool.userPoolId,
-      clientId: claudeClient.userPoolClientId,
-      useCognitoProvidedValues: true,
-    });
-
-    // --- MCP server --------------------------------------------------------
+    // --- MCP server and app API --------------------------------------------
     const mcpFunction = new NodejsFunction(this, 'McpFunction', {
       entry: path.join(__dirname, '..', 'src', 'handler.ts'),
       depsLockFilePath: path.join(__dirname, '..', 'package-lock.json'),
@@ -90,8 +97,10 @@ export class WhatDidIEatStack extends cdk.Stack {
         TABLE_NAME: table.tableName,
         TIME_ZONE: props.timeZone,
         USER_POOL_ISSUER: `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`,
-        // Comma-separated. Add the mobile app's client here when it has one.
-        ALLOWED_CLIENT_IDS: claudeClient.userPoolClientId,
+        ALLOWED_CLIENT_IDS: cdk.Fn.join(',', [
+          claudeClient.userPoolClientId,
+          appClient.userPoolClientId,
+        ]),
         LOGIN_URL: domain.baseUrl(),
       },
       logGroup: new logs.LogGroup(this, 'McpLogs', {
@@ -114,6 +123,9 @@ export class WhatDidIEatStack extends cdk.Stack {
     });
 
     new cdk.CfnOutput(this, 'McpUrl', { value: `${api.apiEndpoint}/mcp` });
+    new cdk.CfnOutput(this, 'ApiUrl', { value: api.apiEndpoint });
+    new cdk.CfnOutput(this, 'LoginUrl', { value: domain.baseUrl() });
+    new cdk.CfnOutput(this, 'AppClientId', { value: appClient.userPoolClientId });
     new cdk.CfnOutput(this, 'ClaudeClientId', { value: claudeClient.userPoolClientId });
     new cdk.CfnOutput(this, 'UserPoolId', { value: userPool.userPoolId });
     new cdk.CfnOutput(this, 'TableName', { value: table.tableName });

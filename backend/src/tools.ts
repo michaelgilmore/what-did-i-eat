@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import * as z from 'zod/v4';
 
-import { type FoodEntry, type FoodStore, MEALS } from './store';
+import { calories, date, food, grams, meal, notes, quantity, time, unit } from './fields';
+import type { FoodEntry, FoodStore } from './store';
 
 export interface ToolContext {
   store: FoodStore;
@@ -42,23 +43,6 @@ function defineTool<S extends z.ZodType>(
 
 const MAX_RANGE_DAYS = 92;
 
-const isRealDate = (s: string) => {
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
-};
-
-const date = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .refine(isRealDate, 'Not a real calendar date');
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-const meal = z.enum(MEALS);
-const food = z.string().trim().min(1).max(200);
-const quantity = z.number().positive().max(100_000);
-const unit = z.string().trim().min(1).max(40);
-const calories = z.number().min(0).max(20_000);
-const grams = z.number().min(0).max(5_000);
-const notes = z.string().trim().min(1).max(1_000);
 const entryId = z.string().min(1).max(64);
 
 const ESTIMATED =

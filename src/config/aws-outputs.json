@@ -1,0 +1,11 @@
+{
+  "WhatDidIEat": {
+    "TableName": "WhatDidIEat-FoodLog21585F7E-DSHTLWMJ7ZZY",
+    "ApiUrl": "https://mxyum7e78j.execute-api.us-east-1.amazonaws.com",
+    "ClaudeClientId": "6e8uhuai0p50hh2bt5os6h05l2",
+    "UserPoolId": "us-east-1_dsq8JLS53",
+    "AppClientId": "51c2ile4l1q0evc9g109oee3hp",
+    "McpUrl": "https://mxyum7e78j.execute-api.us-east-1.amazonaws.com/mcp",
+    "LoginUrl": "https://whatdidieat-85402bc0.auth.us-east-1.amazoncognito.com"
+  }
+}
